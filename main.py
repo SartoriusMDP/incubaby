@@ -52,17 +52,11 @@ print(f"Logging sensor data to: {CSV_FILE}")
 MUX_ADDRESSES = [0x70, 0x71]  # 0x71 = A0 jumper bridged on the second mux
 
 SENSOR_NAMES = {
-    0: "Right Side Box  ",
-    1: "Left Side Box   ",
-    2: "Back Cell Tray  ",
-    3: "Right Cell Tray ",
-    4: "Left Cell Tray  ",
-    5: "Top             ",
-    6: "Bottom Left     ",
-    7: "Bottom Right    ",
-    8: "Bottom Box      ",
-    9: "Ambient         "
-    # 5 ... 15: add as you wire them
+    0: "Left Cell Tray   ",
+    1: "Back Cell Tray   ",
+    2: "Right Cell Tray  ",
+    3: "Middle Cell Tray "
+    # 4 ... 15: add as you wire them
 }
 
 def sensor_name(sensor_id):
@@ -201,7 +195,7 @@ print("Humidity actuator: ON")
 # ---------------------------------------------------------
 # 4. PID CONFIGURATION
 # ---------------------------------------------------------
-TARGET_TEMP_C = 37
+TARGET_TEMP_C = 36.7
 
 # Mux channels averaged for PID control. Any other channel is logged
 # but does not affect the heatpad (channel 5 is the control sensor).
