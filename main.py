@@ -197,9 +197,10 @@ print("Humidity actuator: ON")
 # ---------------------------------------------------------
 TARGET_TEMP_C = 36.7
 
-# Mux channels averaged for PID control. Any other channel is logged
-# but does not affect the heatpad (channel 5 is the control sensor).
-AVERAGE_CHANNELS = (2, 3, 4)
+# Mux channels averaged for PID control: all four cell-tray sensors
+# (Left, Back, Right, Middle). Any other channel is logged but does
+# not affect the heatpad.
+AVERAGE_CHANNELS = (0, 1, 2, 3)
 
 pid = PID(
     Kp=5.0,
