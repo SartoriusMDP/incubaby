@@ -34,6 +34,8 @@ PLOTS_DIR = BASE_DIR / "plots"
 LIVE_DIR = PLOTS_DIR / "live"
 TARGET_TEMP_C = 37.0
 REFRESH_S = 60  # how often live mode checks for new data
+AVERAGE_CHANNELS = (0, 1, 2, 3)   # cell-tray sensors (same as the controller)
+TARGET_HUMIDITY_RH = 90
 
 NUMERIC_COLS = [
     "Sensor_Channel",
@@ -237,12 +239,38 @@ def draw_humidity(sensor_data, per_timestamp, names, subtitle, path):
     fig, ax = plt.subplots(figsize=(12, 6))
     if not sensor_data.empty:
         plot_sensors(ax, sensor_data, names, "Humidity_RH")
+
+        # Average humidity of the four cell-tray sensors only.
+        tray = sensor_data[sensor_data["Sensor_Channel"].isin(AVERAGE_CHANNELS)]
+        avg = (
+            tray.groupby("Timestamp", as_index=False)
+            .agg({"Elapsed_Minutes": "first", "Humidity_RH": "mean"})
+            .dropna(subset=["Humidity_RH"])
+        )
+        if not avg.empty:
+            ax.plot(
+                avg["Elapsed_Minutes"],
+                avg["Humidity_RH"],
+                color=INK,
+                linewidth=2.5,
+                label="Average Humidity (cell trays)",
+            )
+        else:
+            print("Warning: no humidity readings from cell-tray sensors.")
+
+        # Thick dotted line at the humidity target.
+        ax.axhline(
+            TARGET_HUMIDITY_RH,
+            color=SECONDARY_INK,
+            linestyle=":",
+            linewidth=3.5,
+            label=f"Target ({TARGET_HUMIDITY_RH}% RH)",
+        )
     else:
         ax.text(0.5, 0.5, "No valid humidity readings",
                 ha="center", va="center", transform=ax.transAxes)
     finish_plot(fig, ax, "SHT45 Relative Humidity vs. Time", subtitle,
                 "Relative Humidity (% RH)", path)
-
 
 def draw_actuator_duty(sensor_data, per_timestamp, names, subtitle, path):
     fig, ax = plt.subplots(figsize=(12, 6))

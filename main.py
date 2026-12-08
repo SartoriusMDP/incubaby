@@ -55,7 +55,8 @@ SENSOR_NAMES = {
     0: "Left Cell Tray   ",
     1: "Back Cell Tray   ",
     2: "Right Cell Tray  ",
-    3: "Middle Cell Tray "
+    3: "Middle Cell Tray ",
+    4: "Ambient          "
     # 4 ... 15: add as you wire them
 }
 
@@ -197,6 +198,14 @@ print("Humidity actuator: ON")
 # ---------------------------------------------------------
 TARGET_TEMP_C = 36.7
 
+# Startup logic: if we start below this, warm up to the preliminary
+# target, then coast (heatpad off) so the insulated system overshoots
+# into range before the PID takes over.
+ROOM_TEMP_THRESHOLD_C = 33.0
+STARTUP_TARGET_C = 35.5
+COAST_DROP_C = 0.1        # coast ends when temp falls this far below its peak
+COAST_MAX_S = 600         # safety timeout for the coast phase (10 min)
+
 # Mux channels averaged for PID control: all four cell-tray sensors
 # (Left, Back, Right, Middle). Any other channel is logged but does
 # not affect the heatpad.
@@ -217,6 +226,11 @@ print(f"Controller active. Target: {TARGET_TEMP_C} °C")
 # ---------------------------------------------------------
 # 5. CONTROL LOOP
 # ---------------------------------------------------------
+
+phase = None          # decided on the first valid reading
+coast_peak_c = None
+coast_start = None
+
 try:
     while True:
         readings = {}
@@ -255,10 +269,40 @@ try:
         # Average temperature for PID control.
         temp_c = sum(average_temps) / len(average_temps)
 
-        # Calculate heatpad PWM duty cycle.
-        p_duty_cycle = pid(temp_c)
+        # Decide the starting phase from the first valid reading.
+        if phase is None:
+            if temp_c < ROOM_TEMP_THRESHOLD_C:
+                phase = "WARMUP"
+                print(f"Starting at {temp_c:.1f} °C -> WARMUP to {STARTUP_TARGET_C} °C")
+            else:
+                phase = "HOLD"
+                pid.reset()
+                print(f"Starting at {temp_c:.1f} °C -> HOLD at {TARGET_TEMP_C} °C")
+
+        if phase == "WARMUP":
+            p_duty_cycle = 1.0
+            if temp_c >= STARTUP_TARGET_C:
+                phase = "COAST"
+                coast_peak_c = temp_c
+                coast_start = time.monotonic()
+                print(f"Reached {STARTUP_TARGET_C} °C -> COAST (heatpad off)")
+
+        elif phase == "COAST":
+            p_duty_cycle = 0.0
+            coast_peak_c = max(coast_peak_c, temp_c)
+            peaked = temp_c <= coast_peak_c - COAST_DROP_C
+            reached = temp_c >= TARGET_TEMP_C
+            timed_out = time.monotonic() - coast_start > COAST_MAX_S
+            if peaked or reached or timed_out:
+                phase = "HOLD"
+                pid.reset()  # clear integral windup from earlier
+                print(f"Coast done (peak {coast_peak_c:.2f} °C) -> HOLD at {TARGET_TEMP_C} °C")
+
+        else:  # HOLD
+            p_duty_cycle = pid(temp_c)
+
         heatpad.value = p_duty_cycle
-        # heatpad.value = 0
+        
 
         # Keep fan and humidity actuator ON.
         fan.on()
@@ -298,7 +342,7 @@ try:
             )
 
         print(
-            f"Average: {temp_c:.2f} °C | "
+            f"[{phase}] Average: {temp_c:.2f} °C | "
             f"Target: {TARGET_TEMP_C:.1f} °C | "
             f"Heatpad: {p_duty_cycle * 100:.1f}% | "
             f"Fan: {'ON' if fan.value else 'OFF'} | "
